@@ -1,0 +1,10 @@
+HISTFILE=~/.zsh_history
+HISTSIZE=50000
+SAVEHIST=50000
+setopt INC_APPEND_HISTORY HIST_IGNORE_DUPS
+# .zsh_history è un singolo file montato: non si può sostituire con una rinomina,
+# quindi zsh deve riscriverlo sul posto.
+unsetopt HIST_SAVE_BY_COPY
+
+autoload -Uz compinit && compinit
+PROMPT='%F{magenta}battimani%f %F{blue}%~%f %# '

@@ -1,0 +1,38 @@
+{
+  "name": "battimani",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "devcontainer",
+  "updateRemoteUserUID": true,
+  "init": true,
+  // Chromium va in crash con i 64 MB di /dev/shm predefiniti.
+  "runArgs": ["--shm-size=1g"],
+
+  // Un bind mount fallisce se la sorgente non esiste sull'host.
+  "initializeCommand": "mkdir -p ~/.ssh ~/.vscode-server ~/.claude && touch ~/.zsh_history",
+  "mounts": [
+    "source=${localEnv:HOME}/.zsh_history,target=/home/devcontainer/.zsh_history,type=bind,consistency=cached",
+    "source=${localEnv:HOME}/.ssh,target=/home/devcontainer/.ssh,type=bind,consistency=cached",
+    "source=${localEnv:HOME}/.vscode-server,target=/home/devcontainer/.vscode-server,type=bind",
+    "source=${localEnv:HOME}/.claude,target=/home/devcontainer/.claude,type=bind"
+  ],
+
+  "postCreateCommand": {
+    "dipendenze": "npm ci",
+    // Finisce in ~/.claude.json, che non è montato: la configurazione dell'host non cambia.
+    "playwright-mcp": "claude mcp add --scope user playwright -- playwright-mcp --config /etc/playwright-mcp.json"
+  },
+
+  // Inoltrate su localhost: così il browser dell'host concede il microfono.
+  "forwardPorts": [5173, 4173],
+  "portsAttributes": {
+    "5173": { "label": "Vite dev", "onAutoForward": "notify" },
+    "4173": { "label": "Vite preview", "onAutoForward": "notify" }
+  },
+
+  // Niente "settings" qui: con .vscode-server montato finirebbero anche in quelli dell'host.
+  "customizations": {
+    "vscode": {
+      "extensions": ["anthropic.claude-code", "vitest.explorer"]
+    }
+  }
+}

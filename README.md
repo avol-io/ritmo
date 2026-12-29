@@ -1,0 +1,21 @@
+# Battimani
+
+Allenatore di ritmo in React, senza server. Impostazioni e prove stanno nel `localStorage` del browser.
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm test
+npm run build    # un solo file: dist/index.html
+```
+
+Il microfono richiede `https` oppure `localhost`. Da telefono serve quindi una pubblicazione su un sito https.
+
+## Com'è fatto
+
+- `src/audio/engine.ts`: programma i click sull'orologio audio, non sui timer della pagina.
+- `src/audio/input.ts`: microfono, filtro per l'uso senza cuffie, tocco e barra spaziatrice.
+- `src/audio/detector.ts`: riconosce l'attacco di mani e voce, con l'istante preso dai campioni.
+- `src/logic/judge.ts`: abbina i colpi ai battiti e conta le serie.
+- `src/logic/patterns.ts`, `echo.ts`: esercizi e ritmi. Per aggiungerne uno basta una riga.
+- `src/screens/`: le cinque schermate.
