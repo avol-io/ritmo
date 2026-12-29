@@ -8,6 +8,7 @@ import { best, type Session } from '../logic/stats'
 import { patch, gateOf, outputOf, saveSession, sessions, settings, toleranceOf } from '../store'
 import { Choice, Swing, Tempo } from '../ui/controls'
 import { useFrame, useRunning } from '../ui/hooks'
+import { Icon } from '../ui/icons'
 import { CalibrationNudge, InputSettings } from '../ui/InputSettings'
 import { Bulbs, Meter, Streaks, meterPos, words } from '../ui/stage'
 
@@ -155,7 +156,7 @@ export function Echo() {
         <div className="marks" aria-hidden="true">
           {slotsUi.map((b) => {
             const m = showOut ? out.marks[b.pos] : undefined
-            return <span key={b.pos} className={`${m?.kind ?? ''}${b.small ? ' small' : ''}`}>{!m ? '' : m.delta === null ? '✕' : m.kind === 'ok' ? '✓' : m.delta < 0 ? '←' : '→'}</span>
+            return <span key={b.pos} className={`${m?.kind ?? ''}${b.small ? ' small' : ''}`}>{m && <Icon name={m.delta === null ? 'saltato' : m.kind === 'ok' ? 'giusto' : m.delta < 0 ? 'prima' : 'dopo'} />}</span>
           })}
         </div>
         <div className="readout">

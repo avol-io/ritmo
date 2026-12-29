@@ -1,5 +1,6 @@
 import { useId, useRef, type ReactNode } from 'react'
 import { patch, settings } from '../store'
+import { Icon } from './icons'
 
 export function Choice<T extends string | number>(p: {
   label: string; value: T; options: { v: T; name: string }[]; onChange: (v: T) => void; disabled?: boolean; note?: string
@@ -51,9 +52,9 @@ export function Tempo({ disabled }: { disabled?: boolean }) {
   }
   return (
     <div className="tempo">
-      <button className="round" disabled={disabled} onClick={() => set(bpm - 1)} aria-label="Un battito in meno">−</button>
+      <button className="round" disabled={disabled} onClick={() => set(bpm - 1)} aria-label="Un battito in meno"><Icon name="meno" /></button>
       <Slider label="Velocità" value={bpm} min={30} max={300} show={`${bpm} BPM`} onChange={set} disabled={disabled} />
-      <button className="round" disabled={disabled} onClick={() => set(bpm + 1)} aria-label="Un battito in più">+</button>
+      <button className="round" disabled={disabled} onClick={() => set(bpm + 1)} aria-label="Un battito in più"><Icon name="piu" /></button>
       <button className="ghost" disabled={disabled} onPointerDown={(e) => tap(e.timeStamp)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) tap(e.timeStamp) }}>Batti il tempo</button>
     </div>

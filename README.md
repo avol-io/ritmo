@@ -6,7 +6,7 @@ Allenatore di ritmo in React, senza server. Impostazioni e prove stanno nel `loc
 npm install
 npm run dev      # http://localhost:5173
 npm test
-npm run build    # un solo file: dist/index.html
+npm run build    # dist/: index.html unico, più i file della PWA
 ```
 
 Il microfono richiede `https` oppure `localhost`. Da telefono serve quindi una pubblicazione su un sito https.
@@ -18,4 +18,6 @@ Il microfono richiede `https` oppure `localhost`. Da telefono serve quindi una p
 - `src/audio/detector.ts`: riconosce l'attacco di mani e voce, con l'istante preso dai campioni.
 - `src/logic/judge.ts`: abbina i colpi ai battiti e conta le serie.
 - `src/logic/patterns.ts`, `echo.ts`: esercizi e ritmi. Per aggiungerne uno basta una riga.
-- `src/screens/`: le cinque schermate.
+- `src/screens/`: le schermate. La calibrazione si apre da Impostazioni.
+- `src/ui/icons.tsx`: le icone, disegnate in SVG.
+- `src/install.ts`, `public/`: installazione come app e uso senza rete (manifest, service worker, icone). I PNG sono ricavati da `public/icon.svg`.
