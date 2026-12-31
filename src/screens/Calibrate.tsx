@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Transport, audio, play, wake, type Sound } from '../audio/engine'
+import { Cues, Transport, audio, outputLag, play, wake, type Sound } from '../audio/engine'
 import { fromDb, latencyOf, openMic, toDb, type Mic } from '../audio/input'
 import type { Onset } from '../audio/detector'
 import { bleedOf, measureDelay, pickGate, type Block } from '../logic/calibration'
@@ -11,7 +11,7 @@ import { Sensitivity } from '../ui/InputSettings'
 import { Bulbs, Meter, meterPos } from '../ui/stage'
 
 type Task = 'guidata' | 'livelli' | 'mani' | 'prova'
-interface Run { mic?: Mic; tr?: Transport; cancel: () => void; cancelled: Promise<never> }
+interface Run { mic?: Mic; tr?: Transport; cues?: Cues<number>; cancel: () => void; cancelled: Promise<never> }
 interface Step { title: string; text: string; lit?: number; of?: number; next?: () => void }
 
 const HITS = 4
@@ -26,6 +26,7 @@ export function Calibrate() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [gate, setGate] = useState(0)
+  const [lit, setLit] = useState(-1)
   const run = useRef<Run>(undefined)
   const meter = useRef<HTMLElement>(null)
   const voice = s.input === 'voce'
@@ -43,6 +44,7 @@ export function Calibrate() {
     r.mic?.close()
     setTask(null)
     setStep(null)
+    setLit(-1)
   }
 
   const start = async (t: Task) => {
@@ -157,10 +159,14 @@ export function Calibrate() {
         setMsg({ ok: true, text: `Fatto: ritardo di ${latency} ms, da ora lo tolgo da ogni misura.` })
       } else {
         let n = 0
-        const show = () => setStep({ title: `${n} ${n === 1 ? 'colpo sentito' : 'colpi sentiti'}`, text: 'Il metronomo suona. Se stai fermo il numero non deve salire; se batti, sale di uno per colpo.' })
+        const show = () => setStep({ title: `${n} ${n === 1 ? 'colpo sentito' : 'colpi sentiti'}`, text: 'Il metronomo suona. Se stai fermo il numero non deve salire; se batti, sale di uno per colpo. Se le luci non vanno insieme al click, regola "Ritardo delle luci" qui sotto.' })
         show()
         onHit = () => { n++; show() }
-        r.tr = new Transport(() => 100, (i, at, _d, out) => play(out, at, i % 4 ? 'beat' : 'accent', settings.get().volume, speaker))
+        const cues = r.cues = new Cues<number>()
+        r.tr = new Transport(() => 100, (i, at, _d, out) => {
+          play(out, at, i % 4 ? 'beat' : 'accent', settings.get().volume, speaker)
+          cues.push(at, i % 4)
+        })
         await cancelled
       }
       if (run.current === r) stop()
@@ -173,6 +179,8 @@ export function Calibrate() {
 
   useRunning(!!task, stop)
   useFrame(!!task, () => {
+    const b = run.current?.cues?.take()
+    if (b !== undefined) setLit(b)
     if (meter.current && run.current?.mic) meter.current.style.width = `${meterPos(run.current.mic.level())}%`
   })
 
@@ -186,6 +194,7 @@ export function Calibrate() {
             <h1 aria-live="polite">{step?.title ?? 'Apro il microfono'}</h1>
             <p className="aside">{step?.text}</p>
             {step?.of && <Bulbs lit={-1} items={Array.from({ length: step.of }, (_, i) => ({ label: `${i + 1}`, target: true, on: i < step.lit! }))} />}
+            {task === 'prova' && <Bulbs lit={lit} items={[1, 2, 3, 4].map((n) => ({ label: `${n}` }))} />}
             <Meter refEl={meter} mark={gate} />
             {step?.next && <button className="go" onClick={step.next}>Continua</button>}
             <button className={step?.next ? 'ghost' : 'go'} onClick={stop}>{task === 'prova' ? 'Basta così' : 'Annulla'}</button>
@@ -213,6 +222,8 @@ export function Calibrate() {
           <Sensitivity disabled={!!task} />
           <Slider label="Ritardo" value={Math.round(latencyOf(s) * 1000)} min={0} max={450} show={`${Math.round(latencyOf(s) * 1000)} ms`} disabled={!!task}
             onChange={(latency) => patchCal({ latency })} note="Se risulti sempre in ritardo, alzalo. Se risulti sempre in anticipo, abbassalo." />
+          <Slider label="Ritardo delle luci" value={Math.round(outputLag() * 1000)} min={0} max={450} show={cal.light == null ? 'automatico' : `${cal.light} ms`} disabled={!!task && task !== 'prova'}
+            onChange={(light) => patchCal({ light })} note={<>Apri "Prova col metronomo" e guarda le luci: se si accendono prima del click, alzalo; se dopo, abbassalo. Non cambia il giudizio sui colpi al microfono.{cal.light != null && <> <button className="ghost" onClick={() => patchCal({ light: null })}>Torna in automatico</button></>}</>} />
           {devices.length > 1 && (
             <label className="pick">Microfono
               <select id="mic" value={s.device} disabled={!!task} onChange={(e) => patch({ device: e.target.value })}>

@@ -1,6 +1,19 @@
 /** Frequenza del suono di prova usato per misurare il ritardo. */
 export const PROBE_HZ = 2000
 
+/** Quota tipica del microfono nel ritardo andata e ritorno, in ms. */
+export const MIC_MS = 25
+
+/**
+ * Quanto passa fra "programmato" e "udito", in secondi: serve alle luci e al tocco.
+ * Vince la regolazione a mano, poi il valore del browser, poi la calibrazione senza la quota del microfono.
+ */
+export function hearingLag(p: { light?: number | null; reported?: number; latency: number | null; base?: number }) {
+  if (p.light != null) return p.light / 1000
+  if (p.reported) return p.reported
+  return Math.max(p.base || 0, p.latency === null ? 0 : (p.latency - MIC_MS) / 1000)
+}
+
 export interface Block { t: number; b: Float32Array }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OnsetDetector } from '../src/audio/detector'
 import { Judge, advance, allStreaks, emptyScore } from '../src/logic/judge'
-import { bleedOf, measureDelay, pickGate, PROBE_HZ } from '../src/logic/calibration'
+import { bleedOf, hearingLag, measureDelay, pickGate, PROBE_HZ } from '../src/logic/calibration'
 import { exerciseById, isSilent, minGap, slots } from '../src/logic/patterns'
 import { histogram, median } from '../src/logic/stats'
 
@@ -86,6 +86,13 @@ describe('rilevamento', () => {
 })
 
 describe('calibrazione', () => {
+  it('sceglie il ritardo delle luci: a mano, browser, calibrazione, minimo', () => {
+    expect(hearingLag({ light: 0, reported: 0.1, latency: 225 })).toBe(0)
+    expect(hearingLag({ light: null, reported: 0.1, latency: 225 })).toBe(0.1)
+    expect(hearingLag({ reported: 0, latency: 225, base: 0.01 })).toBeCloseTo(0.2)
+    expect(hearingLag({ latency: 10, base: 0.01 })).toBe(0.01)
+    expect(hearingLag({ latency: null })).toBe(0)
+  })
   const clicks = Array.from({ length: 8 }, (_, i) => 0.5 + i * 0.5)
   const record = (delay: number, amp: number, floor: number) => {
     const b = buf(5.2, floor)

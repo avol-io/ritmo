@@ -1,4 +1,5 @@
-import { PROBE_HZ } from '../logic/calibration'
+import { PROBE_HZ, hearingLag } from '../logic/calibration'
+import { calOf, settings } from '../store'
 
 let ctx: AudioContext | undefined
 
@@ -11,8 +12,14 @@ export async function wake(use: 'playback' | 'play-and-record') {
   await audio().resume()
 }
 
-/** Quanto passa fra "programmato" e "uscito dalle casse", se il browser lo dice. */
-export const outputLag = () => audio().outputLatency || audio().baseLatency || 0
+/** Quanto passa fra "programmato" e "uscito dalle casse" secondo il browser. */
+export const reportedLag = () => audio().outputLatency || audio().baseLatency || 0
+
+/** Lo stesso ritardo, corretto con la calibrazione e la regolazione a mano. */
+export const outputLag = () => {
+  const { light, latency } = calOf(settings.get())
+  return hearingLag({ light, latency, reported: audio().outputLatency, base: audio().baseLatency })
+}
 
 export type Sound = 'accent' | 'beat' | 'sub' | 'eco' | 'prova'
 

@@ -1,4 +1,5 @@
-import { audio, outputLag } from './engine'
+import { audio, outputLag, reportedLag } from './engine'
+import { MIC_MS } from '../logic/calibration'
 import { OnsetDetector, type Onset } from './detector'
 import { calOf, gateOf, outputOf, type Settings } from '../store'
 
@@ -20,7 +21,7 @@ export const fromDb = (db: number) => 10 ** (db / 20)
 export const toDb = (v: number) => 20 * Math.log10(Math.max(v, 1e-6))
 
 /** Ritardo andata e ritorno da sottrarre a ciò che sente il microfono. */
-export const latencyOf = (s: Settings) => (calOf(s).latency ?? Math.round(outputLag() * 1000) + 25) / 1000
+export const latencyOf = (s: Settings) => (calOf(s).latency ?? Math.round(reportedLag() * 1000) + MIC_MS) / 1000
 
 const WORKLET = `registerProcessor('ascolto', class extends AudioWorkletProcessor {
   constructor() { super(); this.b = new Float32Array(512); this.n = 0; this.t = 0 }

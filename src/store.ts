@@ -9,6 +9,8 @@ export type Output = 'cuffie' | 'altoparlante'
 export interface Calibration {
   /** ms andata e ritorno; null = mai misurato */
   latency: number | null
+  /** ms di attesa delle luci scelti a mano; assente o null = automatico */
+  light?: number | null
   /** soglia del microfono in dB; null = mai misurata */
   mani: number | null
   voce: number | null
