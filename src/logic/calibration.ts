@@ -1,6 +1,9 @@
 /** Frequenza del suono di prova usato per misurare il ritardo. */
 export const PROBE_HZ = 2000
 
+/** Sotto questo livello è solo fruscio. */
+export const FLOOR = 0.0004
+
 /** Quota tipica del microfono nel ritardo andata e ritorno, in ms. */
 export const MIC_MS = 25
 
@@ -63,12 +66,22 @@ export function measureDelay(blocks: Block[], sampleRate: number, clicks: number
 
 const mid = (xs: number[]) => [...xs].sort((p, q) => p - q)[xs.length >> 1]
 
-/** Il livello del click nel microfono: il secondo più alto, così un rumore isolato non conta. */
-export const bleedOf = (peaks: number[]) => [...peaks].sort((a, b) => b - a)[Math.min(1, peaks.length - 1)] ?? 0
+export interface Level { name: string; level: number }
+
+/** Quanto forte arriva ogni suono al microfono: il minimo delle sue ripetizioni, così un rumore isolato non conta. Dal più forte. */
+export function levelsOf(plays: { name: string; peak: number }[]): Level[] {
+  const m = new Map<string, number>()
+  for (const { name, peak } of plays) m.set(name, Math.min(m.get(name) ?? Infinity, peak))
+  return [...m].map(([name, level]) => ({ name, level })).sort((a, b) => b.level - a.level)
+}
+
+/** I suoni a meno di `ratio` volte dal colpo più debole: 1.8 = indistinguibili, 4 (12 dB) = al limite. */
+export const disturbing = (levels: Level[], weakest: number, ratio: number) =>
+  levels.filter((l) => Math.max(l.level, FLOOR) * ratio > weakest).map((l) => l.name)
 
 /** Soglia fra il click sentito dal microfono e il colpo più debole. null se sono troppo vicini. */
 export function pickGate(bleed: number, hits: number[]): number | null {
-  const lo = Math.max(bleed, 0.0004)
+  const lo = Math.max(bleed, FLOOR)
   const hi = Math.min(...hits)
   if (!hits.length || hi < lo * 1.8) return null
   return Math.max(lo * 1.35, Math.min(Math.sqrt(lo * hi), hi * 0.5))

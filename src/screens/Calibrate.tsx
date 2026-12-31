@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Cues, Transport, audio, outputLag, play, wake, type Sound } from '../audio/engine'
 import { fromDb, latencyOf, openMic, toDb, type Mic } from '../audio/input'
 import type { Onset } from '../audio/detector'
-import { bleedOf, measureDelay, pickGate, type Block } from '../logic/calibration'
+import { disturbing, levelsOf, measureDelay, pickGate, FLOOR, type Block } from '../logic/calibration'
+import { VOICE_NAMES } from '../logic/sounds'
 import { median, spread } from '../logic/stats'
 import { calOf, gateOf, outputOf, patch, patchCal, settings } from '../store'
 import { Choice, Slider } from '../ui/controls'
@@ -15,7 +16,16 @@ interface Run { mic?: Mic; tr?: Transport; cues?: Cues<number>; cancel: () => vo
 interface Step { title: string; text: string; lit?: number; of?: number; next?: () => void }
 
 const HITS = 4
-const QUIET: Sound[] = ['accent', 'beat', 'eco', 'accent', 'beat', 'eco']
+// Tutti i suoni che il microfono può sentire durante gli esercizi.
+const NAMES: Partial<Record<Sound, string>> = {
+  accent: VOICE_NAMES.ok, beat: VOICE_NAMES.ok, eco: 'Eco', early: VOICE_NAMES.early, late: VOICE_NAMES.late, weak: VOICE_NAMES.weak,
+}
+const quiet = (): Sound[] => {
+  const { sounds } = settings.get()
+  const once: Sound[] = ['accent', 'eco', ...(['early', 'late', 'weak'] as const).filter((v) => sounds[v].volume)]
+  // Al secondo giro l'ordine è inverso: una coda lunga non finisce sempre in conto allo stesso vicino.
+  return [...once, ...[...once].reverse()]
+}
 class Failed extends Error {}
 class Cancelled extends Error {}
 
@@ -110,12 +120,15 @@ export function Calibrate() {
 
       const levels = async () => {
         if (!speaker) await until(new Promise<void>((next) => setStep({ title: 'Mettiti le cuffie', text: 'Indossale come farai negli esercizi, poi continua.', next })))
-        setStep({ title: 'Ora stai fermo', text: 'Suono il metronomo: non battere, così imparo a ignorarlo.' })
+        setStep({ title: 'Ora stai fermo', text: 'Suono il click e i suoni di correzione: non battere, così imparo a ignorarli.' })
         await wait(1)
         mic.detector.takePeak()
-        const peaks: number[] = []
-        await sequence(QUIET.length, 0.5, 0.1, (i) => QUIET[i], s.volume, speaker, () => peaks.push(mic.detector.takePeak()))
-        const bleed = bleedOf(peaks)
+        const tested = settings.get().sounds
+        const list = quiet()
+        const plays: { name: string; peak: number }[] = []
+        await sequence(list.length, 0.6, 0.1, (i) => list[i], s.volume, speaker, (i) => plays.push({ name: NAMES[list[i]]!, peak: mic.detector.takePeak() }))
+        const levels = levelsOf(plays)
+        const bleed = levels[0].level
         detect(Math.max(bleed * 1.8, 0.002))
         const got: number[] = []
         const show = () => setStep({
@@ -130,21 +143,29 @@ export function Calibrate() {
         ])
         onHit = () => {}
         const g = got.length === HITS ? pickGate(bleed, got) : null
+        const weakest = Math.min(...got)
+        const fix = 'Nelle impostazioni abbassane il volume o l\'acutezza, oppure cambia tipo.'
         if (g === null) throw new Failed(
           (got.length < HITS ? `Ho sentito ${got.length} ${voice ? 'numeri' : 'colpi'} su ${HITS}. ` : '')
-          + `Al microfono il mio click arriva forte quasi quanto ${voice ? 'la tua voce' : 'le tue mani'}. `
-          + (speaker ? 'Abbassa il volume del telefono, oppure batti più vicino, e rifai solo la sensibilità.' : 'Se in realtà ascolti dall\'altoparlante, sceglilo qui sopra. Altrimenti abbassa il volume e riprova.'))
-        patchCal({ [voice ? 'voce' : 'mani']: Math.round(toDb(g) * 10) / 10 })
-        return Math.round(toDb(Math.min(...got)) - toDb(Math.max(bleed, 0.0004)))
+          + `Al microfono i miei suoni arrivano forti quasi quanto ${voice ? 'la tua voce' : 'le tue mani'}. `
+          + `Disturba di più: ${(got.length === HITS && disturbing(levels, weakest, 1.8).join(', ')) || levels[0].name}. ${fix} Oppure: `
+          + (speaker ? 'abbassa il volume del telefono, oppure batti più vicino, e rifai solo la sensibilità.' : 'se in realtà ascolti dall\'altoparlante, sceglilo qui sopra, altrimenti abbassa il volume e riprova.'))
+        const key = voice ? 'voce' : 'mani'
+        patchCal({ [key]: Math.round(toDb(g) * 10) / 10, tested: { ...calOf(settings.get()).tested, [key]: tested } })
+        const near = disturbing(levels, weakest, 4)
+        return {
+          margin: Math.round(toDb(weakest) - toDb(Math.max(bleed, FLOOR))),
+          verdict: near.length ? `Al limite: ${near.join(', ')}. ${fix}` : 'Nessuno dei suoni scelti disturba il microfono.',
+        }
       }
 
       if (t === 'guidata' || t === 'livelli') {
         const ms = t === 'guidata' ? await delay() : null
         if (t === 'guidata' && speaker) await wait(0.3)
-        const margin = await levels()
+        const { margin, verdict } = await levels()
         setMsg({
           ok: true,
-          text: `Fatto. ${ms === null ? '' : `Ritardo: ${ms} ms. `}${voice ? 'La tua voce supera' : 'Le tue mani superano'} il click di ${margin} dB: ${margin >= 12 ? 'li distinguo bene' : 'li distinguo, ma di poco. Se sbaglio, abbassa il volume e rifai la sensibilità'}. Tieni il volume a questo livello.`,
+          text: `Fatto. ${ms === null ? '' : `Ritardo: ${ms} ms. `}${voice ? 'La tua voce supera' : 'Le tue mani superano'} i miei suoni di ${margin} dB. ${verdict} Tieni il volume a questo livello.`,
         })
       } else if (t === 'mani') {
         setStep({ title: 'Batti con me', text: 'Ascolta 4 click, poi batti le mani sui 12 che seguono.' })

@@ -3,7 +3,7 @@ import { patch, settings } from '../store'
 import { Icon } from './icons'
 
 export function Choice<T extends string | number>(p: {
-  label: string; value: T; options: { v: T; name: string }[]; onChange: (v: T) => void; disabled?: boolean; note?: string
+  label: string; value: T; options: { v: T; name: string }[]; onChange: (v: T) => void; disabled?: boolean; note?: ReactNode
 }) {
   const id = useId()
   return (

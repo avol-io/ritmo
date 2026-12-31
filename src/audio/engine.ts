@@ -1,4 +1,5 @@
 import { PROBE_HZ, hearingLag } from '../logic/calibration'
+import { STANDARD, notesOf, type Note } from '../logic/sounds'
 import { calOf, settings } from '../store'
 
 let ctx: AudioContext | undefined
@@ -21,41 +22,39 @@ export const outputLag = () => {
   return hearingLag({ light, latency, reported: audio().outputLatency, base: audio().baseLatency })
 }
 
-export type Sound = 'accent' | 'beat' | 'sub' | 'eco' | 'prova' | 'early' | 'late'
+export type Sound = 'accent' | 'beat' | 'sub' | 'eco' | 'prova' | 'early' | 'late' | 'weak'
 
-// [frequenza, volume, attacco, coda, inizio]
-type Note = [number, number, number, number, number?]
-// Le correzioni si distinguono per ritmo e timbro, non solo per altezza.
-// Anticipo: due note acute e rapide. Ritardo: una nota bassa e lunga, resa ruvida da due frequenze vicine.
-const BRIGHT: Record<Sound, Note[]> = {
-  accent: [[1760, 0.7, 0.001, 0.045]], beat: [[1175, 0.5, 0.001, 0.04]], sub: [[880, 0.22, 0.001, 0.03]],
-  eco: [[620, 0.9, 0.001, 0.11]], prova: [[PROBE_HZ, 1, 0.001, 0.045]],
-  early: [[1900, 0.5, 0.001, 0.05], [2500, 0.5, 0.001, 0.06, 0.08]],
-  late: [[300, 0.45, 0.001, 0.28], [335, 0.45, 0.001, 0.28]],
-}
-// Suoni gravi e morbidi: senza cuffie il microfono li filtra via e sente solo le mani.
-const DARK: Record<Sound, Note[]> = {
-  accent: [[560, 0.9, 0.006, 0.09]], beat: [[420, 0.8, 0.006, 0.08]], sub: [[360, 0.35, 0.006, 0.06]],
-  eco: [[640, 1, 0.006, 0.14]], prova: BRIGHT.prova,
-  early: [[560, 0.8, 0.006, 0.06], [700, 0.75, 0.006, 0.07, 0.085]],
-  late: [[300, 0.45, 0.006, 0.28], [335, 0.45, 0.006, 0.28]],
+const note = (f: number, v: number, attack: number, decay: number, soft: boolean): Note => ({ f, v, attack, decay, soft, at: 0 })
+
+function notes(sound: Sound, dark: boolean): Note[] {
+  if (sound === 'prova') return [note(PROBE_HZ, 1, 0.001, 0.045, true)]
+  if (sound === 'eco') return [dark ? note(640, 1, 0.006, 0.14, true) : note(620, 0.9, 0.001, 0.11, false)]
+  const { sounds } = settings.get()
+  if (sound === 'early' || sound === 'late' || sound === 'weak') return notesOf(sounds[sound], dark)
+  // Accento e suddivisioni seguono il click principale. Se è muto qui suona lo stesso:
+  // il silenzio lo decide chi chiama, perché un metronomo muto non serve.
+  const main = { ...sounds.ok, volume: sounds.ok.volume || STANDARD.volume }
+  const [pitch, volume] = sound === 'accent' ? [1.5, 1.4] : sound === 'sub' ? [0.75, 0.44] : [1, 1]
+  return notesOf({ ...main, pitch: main.pitch * pitch, volume: Math.min(1, main.volume * volume) }, dark)
 }
 
 /** Programma un suono. La funzione restituita lo annulla, se non è ancora partito. */
 export function play(out: AudioNode, t: number, sound: Sound, volume: number, dark = false) {
   const c = audio()
-  const gains = (dark ? DARK : BRIGHT)[sound].map(([f, v, attack, decay, at = 0]) => {
+  const gains = notes(sound, dark).map((n) => {
     const o = c.createOscillator()
     const g = c.createGain()
-    const from = t + at
-    o.type = dark || sound === 'prova' ? 'sine' : 'triangle'
-    o.frequency.setValueAtTime(f, from)
-    g.gain.setValueAtTime(0, from)
-    g.gain.linearRampToValueAtTime(Math.max(0.0001, v * volume), from + attack)
-    g.gain.exponentialRampToValueAtTime(0.0001, from + attack + decay)
+    const start = t + n.at
+    const end = start + n.attack + n.decay
+    o.type = n.soft ? 'sine' : 'triangle'
+    o.frequency.setValueAtTime(n.from ?? n.f, start)
+    if (n.from) o.frequency.exponentialRampToValueAtTime(n.f, start + 0.05)
+    g.gain.setValueAtTime(0, start)
+    g.gain.linearRampToValueAtTime(Math.max(0.0001, n.v * volume), start + n.attack)
+    g.gain.exponentialRampToValueAtTime(0.0001, end)
     o.connect(g).connect(out)
-    o.start(from)
-    o.stop(from + attack + decay + 0.02)
+    o.start(start)
+    o.stop(end + 0.02)
     return g
   })
   return () => gains.forEach((g) => g.disconnect())

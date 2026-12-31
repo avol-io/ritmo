@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { OnsetDetector } from '../src/audio/detector'
 import { Feedback, type Voice } from '../src/logic/feedback'
 import { Judge, MAX_POINT, PROBES, advance, allStreaks, emptyScore } from '../src/logic/judge'
-import { bleedOf, hearingLag, measureDelay, pickGate, PROBE_HZ } from '../src/logic/calibration'
+import { disturbing, hearingLag, levelsOf, measureDelay, pickGate, PROBE_HZ } from '../src/logic/calibration'
 import { exerciseById, isSilent, minGap, slots } from '../src/logic/patterns'
+import { PITCH, STANDARD, darkCap, darkPitch, notesOf, riskier } from '../src/logic/sounds'
 import { histogram, median } from '../src/logic/stats'
 
 const SR = 48000
@@ -119,7 +120,15 @@ describe('calibrazione', () => {
     expect(g).toBeLessThanOrEqual(0.05)
     expect(pickGate(0.01, [0.02])!).toBeLessThan(0.02)
     expect(pickGate(0.01, [0.015, 0.2])).toBeNull()
-    expect(bleedOf([0.01, 0.5, 0.012, 0.011])).toBe(0.012)
+  })
+  it('dice quale suono disturba, senza farsi ingannare da un rumore isolato', () => {
+    const levels = levelsOf([
+      { name: 'click', peak: 0.01 }, { name: 'anticipo', peak: 0.08 }, { name: 'ritardo', peak: 0.5 },
+      { name: 'ritardo', peak: 0.004 }, { name: 'anticipo', peak: 0.07 }, { name: 'click', peak: 0.012 },
+    ])
+    expect(levels).toEqual([{ name: 'anticipo', level: 0.07 }, { name: 'click', level: 0.01 }, { name: 'ritardo', level: 0.004 }])
+    expect(disturbing(levels, 0.1, 1.8)).toEqual(['anticipo'])
+    expect(disturbing(levels, 0.5, 4)).toEqual([])
   })
 })
 
@@ -226,6 +235,26 @@ describe('feedback con click', () => {
     expect(heard).toEqual(['ok'])
     f.note('early', 2.9)
     expect(heard).toEqual(['early'])
+  })
+})
+
+describe('suoni', () => {
+  it('muto non suona, ripetuto suona due volte', () => {
+    expect(notesOf({ ...STANDARD, volume: 0 }, false)).toEqual([])
+    expect(notesOf({ ...STANDARD, double: true }, false).map((n) => n.at)).toEqual([0, 0.085])
+  })
+  it('senza cuffie le componenti acute restano piano e le altezze in ordine', () => {
+    for (const type of ['click', 'legno', 'campana', 'ronzio', 'tamburo'] as const) {
+      for (const pitch of [PITCH.min, PITCH.max, PITCH.max * 1.5]) // l'ultimo è l'accento
+        for (const n of notesOf({ type, double: false, pitch, volume: 1 }, true)) expect(n.v).toBeLessThanOrEqual(darkCap(n.from ?? n.f))
+    }
+    expect(darkPitch(400)).toBeLessThan(darkPitch(1900))
+  })
+  it('va riprovato solo ciò che può arrivare più forte', () => {
+    expect(riskier({ ...STANDARD, volume: 0.3 }, STANDARD)).toBe(false)
+    expect(riskier({ ...STANDARD, type: 'campana', volume: 0 }, STANDARD)).toBe(false)
+    expect(riskier({ ...STANDARD, pitch: 2000 }, STANDARD)).toBe(true)
+    expect(riskier({ ...STANDARD, type: 'campana' }, STANDARD)).toBe(true)
   })
 })
 

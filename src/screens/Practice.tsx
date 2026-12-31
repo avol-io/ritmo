@@ -9,6 +9,7 @@ import { patch, gateOf, outputOf, saveSession, sessions, settings, toleranceOf }
 import { Choice, Swing, Tempo } from '../ui/controls'
 import { useFrame, useRunning } from '../ui/hooks'
 import { CalibrationNudge, InputSettings } from '../ui/InputSettings'
+import { SoundNudge } from '../ui/SoundSettings'
 import { Bulbs, Meter, Ruler, Streaks, meterPos, pointText, words, type Bulb } from '../ui/stage'
 
 const COUNT_IN = 4
@@ -103,15 +104,16 @@ export function Practice() {
         if (!n) begins = t + (list[0].at % 1) * dur
         const silent = isSilent(n, ex.cycle, ghost)
         if (!silent && (s.clicks === 'tutti' || pos % 2)) {
+          const mute = !settings.get().sounds.ok.volume
           if (feedback) {
             // Qui l'accento è solo più forte: più acuto si confonderebbe con "in anticipo".
             const level = volume * (pos ? 0.8 : 1)
             let cancel = () => {}
             feedback.click(t, audio().currentTime, (v: Voice) => {
               cancel()
-              cancel = play(out, t, v === 'early' || v === 'late' ? v : 'beat', v === 'weak' ? volume * 0.25 : level, dark)
+              cancel = v !== 'ok' ? play(out, t, v, volume, dark) : mute ? () => {} : play(out, t, 'beat', level, dark)
             })
-          } else play(out, t, pos ? 'beat' : 'accent', volume, dark)
+          } else if (!mute) play(out, t, pos ? 'beat' : 'accent', volume, dark)
         }
         cues.push(t, { phase: 'on', pos, silent })
         for (const x of list) {
@@ -184,6 +186,7 @@ export function Practice() {
         {error && <p className="error" role="alert">{error}</p>}
       </section>
       <CalibrationNudge />
+      <SoundNudge />
       <section className="panel">
         <h2>Le tue serie</h2>
         <Streaks streaks={streaks} live={on && score.current > 0} record={record} />
@@ -196,7 +199,7 @@ export function Practice() {
             options={[{ v: 'tutti', name: 'Ogni battito' }, { v: 'backbeat', name: 'Solo 2 e 4' }]} />
           <Choice label="Feedback con click" value={s.feedback ? 1 : 0} disabled={on} onChange={(v) => patch({ feedback: !!v })}
             options={[{ v: 0, name: 'Spento' }, { v: 1, name: 'Acceso' }]}
-            note={s.feedback ? 'Il click dopo il tuo colpo ti dice com\'è andato. Normale: a tempo. Due note acute: eri in anticipo. Una nota bassa e lunga: eri in ritardo. Debole: colpo saltato o in più.' : 'Per esercitarti a occhi chiusi: il click cambia suono quando sbagli.'} />
+            note={s.feedback ? <>Il click dopo il tuo colpo ti dice com'è andato: normale se eri a tempo, un altro suono se eri in anticipo, in ritardo o hai saltato. <a href="#impostazioni">Scegli i suoni</a></> : 'Per esercitarti a occhi chiusi: il click cambia suono quando sbagli.'} />
           <Choice label="Conta la costanza" value={s.steady ? 1 : 0} disabled={on} onChange={(v) => { patch({ steady: !!v }); reset() }}
             options={[{ v: 0, name: 'Spento' }, { v: 1, name: 'Acceso' }]}
             note={s.steady ? `I primi ${PROBES} colpi trovano il tuo punto e non fanno punteggio. Poi conta quanto resti vicino a quel punto, anche se è prima o dopo il click.` : 'Per chi batte sempre un po\' prima o un po\' dopo: conta se sei regolare, non se sei sul click.'} />

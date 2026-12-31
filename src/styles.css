@@ -159,7 +159,7 @@ th, td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid v
 
 .ask { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 48px } .ask .choice > div, .center { justify-content: center }
 .ask legend { padding: 0; margin-inline: auto }
-.note a, .slider a { color: var(--ink) }
+.note a, .slider a, .choice a { color: var(--ink) }
 
 @media (max-width: 620px) {
   .tempo { grid-template-columns: 44px minmax(0, 1fr) 44px } .tempo .ghost { grid-column: 1 / -1 }

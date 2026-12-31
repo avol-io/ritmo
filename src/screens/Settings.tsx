@@ -1,5 +1,6 @@
 import { calOf, outputOf, settings } from '../store'
 import { InputSettings } from '../ui/InputSettings'
+import { SoundNudge, SoundSettings } from '../ui/SoundSettings'
 
 export function Settings() {
   const s = settings.use()
@@ -15,7 +16,10 @@ export function Settings() {
         </p>
         <a className="go" href="#microfono">{done ? 'Ricalibra' : 'Calibra'}</a>
       </section>
+      <SoundNudge />
       <section className="panel">
+        <h2>I suoni</h2>
+        <SoundSettings />
         <h2>Come suoni</h2>
         <div className="grid"><InputSettings disabled={false} /></div>
         <p className="note">Valgono per tutti gli esercizi.</p>

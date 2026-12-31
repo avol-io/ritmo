@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import type { Voice } from './logic/feedback'
+import { DEFAULT_SOUNDS, VOICES, riskier, type Sounds } from './logic/sounds'
 import type { Input, Session } from './logic/stats'
 
 export type Accent = 0 | 1 | 2 // muto, normale, forte
@@ -14,6 +16,8 @@ export interface Calibration {
   /** soglia del microfono in dB; null = mai misurata */
   mani: number | null
   voce: number | null
+  /** i suoni con cui è stata misurata la soglia; assente = quelli iniziali */
+  tested?: { mani?: Sounds; voce?: Sounds }
 }
 
 export interface Settings {
@@ -30,6 +34,8 @@ export interface Settings {
   feedback: boolean
   /** giudica la costanza: conta lo scarto dal proprio punto, non dal click */
   steady: boolean
+  /** i suoni scelti per click e correzioni */
+  sounds: Sounds
   input: Input
   tolerance: number
   headphones: boolean
@@ -42,7 +48,7 @@ export interface Settings {
 
 const DEFAULTS: Settings = {
   bpm: 120, swing: 0.667, volume: 0.8, accents: [2, 1, 1, 1], sub: 'no',
-  exercise: 'battere', ghost: { fantasma: 2 }, clicks: 'tutti', feedback: false, steady: false,
+  exercise: 'battere', ghost: { fantasma: 2 }, clicks: 'tutti', feedback: false, steady: false, sounds: DEFAULT_SOUNDS,
   input: 'mani', tolerance: 50, headphones: false, device: '',
   cal: { cuffie: { latency: null, mani: null, voce: null }, altoparlante: { latency: null, mani: null, voce: null } },
   echoLevel: 0, echoShow: false,
@@ -78,7 +84,7 @@ function store<T>(key: string, initial: T) {
 
 function loadSettings(): Settings {
   const { latency, sensitivity: _, ...old } = load<Partial<Settings> & { latency?: number | null; sensitivity?: number }>('battimani.settings', {})
-  const s = { ...DEFAULTS, ...old }
+  const s = { ...DEFAULTS, ...old, sounds: { ...DEFAULT_SOUNDS, ...old.sounds } }
   // Prima versione: un solo ritardo per tutto e la sensibilità regolata a mano.
   // "Cuffie" era il valore di partenza, quindi non è detto che sia stata una scelta.
   if (!old.cal) s.headphones = false
@@ -103,6 +109,13 @@ export const gateOf = (s: Settings) => (s.input === 'tocco' ? DEFAULT_GATE : cal
 export function patchCal(p: Partial<Calibration>) {
   const s = settings.get()
   patch({ cal: { ...s.cal, [outputOf(s)]: { ...calOf(s), ...p } } })
+}
+
+/** I suoni che, cambiati dopo la calibrazione, potrebbero disturbare il microfono. */
+export function untested(s: Settings): Voice[] {
+  if (s.input === 'tocco' || calOf(s)[s.input] === null) return []
+  const ref = calOf(s).tested?.[s.input] ?? DEFAULT_SOUNDS
+  return VOICES.filter((v) => riskier(s.sounds[v], ref[v]))
 }
 
 export function saveSession(s: Session) {
