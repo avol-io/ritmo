@@ -25,6 +25,57 @@ export function median(xs: number[]) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
+/**
+ * Oscillazione in ms: quanto i colpi si allontanano dal centro della propria prova.
+ * Prova per prova, così una calibrazione rifatta non sembra un'irregolarità.
+ */
+export const wobble = (ss: Session[]) => median(ss.flatMap((s) => {
+  const xs = deltas([s])
+  const m = median(xs)
+  return xs.map((x) => Math.abs(x - m))
+}))
+
+export interface Point { at: number; weekly: boolean; value: number; n: number }
+
+/** Con pochi colpi il centro di una prova, o il valore di un giorno, è casuale. */
+const MIN_SESSION = 8
+const MIN_POINT = 20
+/** Oltre questi giorni di prove si passa alle settimane. */
+const MAX_DAYS = 30
+
+function startOf(at: number, weekly: boolean) {
+  const d = new Date(at)
+  d.setHours(0, 0, 0, 0)
+  if (weekly) d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  return d.getTime()
+}
+
+/** L'oscillazione giorno per giorno, o per settimana se i giorni sono tanti. */
+export function progress(ss: Session[]): Point[] {
+  const good = ss.filter((s) => deltas([s]).length >= MIN_SESSION)
+  const by = (weekly: boolean) => {
+    const m = new Map<number, Session[]>()
+    for (const s of good) {
+      const k = startOf(s.at, weekly)
+      m.set(k, [...(m.get(k) ?? []), s])
+    }
+    return [...m].map(([at, g]) => ({ at, weekly, value: Math.round(wobble(g)), n: deltas(g).length }))
+      .filter((p) => p.n >= MIN_POINT).sort((a, b) => a.at - b.at)
+  }
+  const days = by(false)
+  return days.length > MAX_DAYS ? by(true) : days
+}
+
+/** Primo e ultimo terzo a confronto; null se i punti sono troppo pochi per dirlo. */
+export function change(ps: Point[]): { from: number; to: number; dir: -1 | 0 | 1 } | null {
+  if (ps.length < 6) return null
+  const k = Math.floor(ps.length / 3)
+  const from = Math.round(median(ps.slice(0, k).map((p) => p.value)))
+  const to = Math.round(median(ps.slice(-k).map((p) => p.value)))
+  const dir = Math.abs(to - from) < Math.max(3, from * 0.1) ? 0 : to < from ? -1 : 1
+  return { from, to, dir }
+}
+
 /** Dispersione robusta attorno alla mediana. */
 export const spread = (xs: number[]) => {
   const m = median(xs)

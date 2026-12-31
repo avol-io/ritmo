@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { EXERCISES, exerciseName } from '../logic/patterns'
-import { BANDS, band, best, deltas, groupBy, histogram, median, signed, spread, type Input, type Row } from '../logic/stats'
+import { BANDS, band, best, deltas, groupBy, histogram, median, signed, wobble, type Input, type Row } from '../logic/stats'
 import { sessions, settings } from '../store'
+import { Progress } from '../ui/Progress'
 
 const INPUTS: Record<Input, string> = { mani: 'Mani', voce: 'Voce', tocco: 'Tocco' }
 
@@ -28,9 +29,10 @@ export function Trends() {
   const latency = cal.cuffie.latency ?? cal.altoparlante.latency
   const [ex, setEx] = useState('')
   const [inp, setInp] = useState('')
+  const [speed, setSpeed] = useState('')
   const [tip, setTip] = useState('')
   const [ask, setAsk] = useState(false)
-  const ss = all.filter((s) => (!ex || s.exercise === ex) && (!inp || s.input === inp))
+  const ss = all.filter((s) => (!ex || s.exercise === ex) && (!inp || s.input === inp) && (!speed || band(s.bpm) === speed))
   const xs = deltas(ss)
 
   if (!all.length) {
@@ -73,6 +75,12 @@ export function Trends() {
               {Object.entries(INPUTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </label>
+          <label>BPM
+            <select id="f-bpm" value={speed} onChange={(e) => setSpeed(e.target.value)}>
+              <option value="">Tutti</option>
+              {BANDS.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+          </label>
         </div>
         {xs.length > 0 ? (
           <figure className="histo">
@@ -94,9 +102,10 @@ export function Trends() {
       {latency === null && ss.some((s) => s.input !== 'tocco') && <p className="nudge">Senza calibrazione questi valori includono il ritardo del tuo dispositivo. <a href="#microfono">Calibra ora</a></p>}
       {xs.length > 0 && (
         <section className="panel">
+          <Progress sessions={ss} mixed={!ex || !speed} />
           <dl className="figures">
             <div><dt>Colpi a tempo</dt><dd>{total ? `${Math.round((strict.reduce((a, s) => a + s.ok, 0) / total) * 100)}%` : '–'}</dd></div>
-            <div><dt>Oscillazione tipica</dt><dd>±{Math.round(spread(xs))} ms</dd></div>
+            <div><dt>Oscillazione tipica</dt><dd>±{Math.round(wobble(ss))} ms</dd></div>
             <div><dt>Serie più lunga</dt><dd>{best(strict.filter((s) => s.exercise !== 'eco').flatMap((s) => s.streaks))}</dd></div>
             <div><dt>Prove</dt><dd>{ss.length}</dd></div>
           </dl>
@@ -113,14 +122,14 @@ export function Trends() {
           <h2>Ultime prove</h2>
           <div className="scroll">
             <table>
-              <thead><tr><th>Quando</th><th>Esercizio</th><th>BPM</th><th>A tempo</th><th>Scarto</th><th>Serie max</th></tr></thead>
+              <thead><tr><th>Quando</th><th>Esercizio</th><th>BPM</th><th>A tempo</th><th>Scarto</th><th>Oscillazione</th><th>Serie max</th></tr></thead>
               <tbody>
                 {ss.slice(-12).reverse().map((s) => (
                   <tr key={s.at}>
                     <td>{new Date(s.at).toLocaleString('it', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                     <td>{exerciseName(s.exercise)}, {INPUTS[s.input].toLowerCase()}</td>
                     <td>{s.bpm}</td><td>{s.ok}/{s.total}</td>
-                    <td>{s.heard.length + s.silent.length ? signed(Math.round(median(deltas([s])))) : 'nessun colpo'}</td><td>{best(s.streaks)}</td>
+                    <td>{s.heard.length + s.silent.length ? signed(Math.round(median(deltas([s])))) : 'nessun colpo'}</td><td>{s.heard.length + s.silent.length ? `±${Math.round(wobble([s]))} ms` : '–'}</td><td>{best(s.streaks)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -118,6 +118,9 @@ export function untested(s: Settings): Voice[] {
   return VOICES.filter((v) => riskier(s.sounds[v], ref[v]))
 }
 
+/** Circa un anno a 4 prove al giorno, ben sotto i 5 MB del localStorage. */
+const KEEP = 1000
+
 export function saveSession(s: Session) {
-  if (s.total >= 4) sessions.set([...sessions.get(), s].slice(-200))
+  if (s.total >= 4) sessions.set([...sessions.get(), s].slice(-KEEP))
 }

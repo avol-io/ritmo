@@ -5,7 +5,7 @@ import { Judge, MAX_POINT, PROBES, advance, allStreaks, emptyScore } from '../sr
 import { disturbing, hearingLag, levelsOf, measureDelay, pickGate, PROBE_HZ } from '../src/logic/calibration'
 import { exerciseById, isSilent, minGap, slots } from '../src/logic/patterns'
 import { PITCH, STANDARD, darkCap, darkPitch, notesOf, riskier } from '../src/logic/sounds'
-import { histogram, median } from '../src/logic/stats'
+import { change, histogram, median, progress, wobble, type Session } from '../src/logic/stats'
 
 const SR = 48000
 let seed = 1
@@ -275,4 +275,28 @@ it('statistiche', () => {
   const h = histogram([-500, 0, 9, 11, 500])
   expect(h).toHaveLength(15)
   expect([h[0].n, h[7].n, h[8].n, h[14].n]).toEqual([1, 2, 1, 1])
+})
+
+describe('progressi', () => {
+  const day = (d: number, wide: number, shift = 0, n = 24): Session => ({
+    at: new Date(2026, 0, d, 18).getTime(), exercise: 'battere', input: 'mani', bpm: 120, tolerance: 50,
+    heard: Array.from({ length: n }, (_, i) => shift + (i % 2 ? wide : -wide)), silent: [], ok: n, total: n, streaks: [],
+  })
+  it('una calibrazione diversa non conta come irregolarità', () => {
+    expect(wobble([day(1, 20), day(1, 20, 90)])).toBe(20)
+  })
+  it('un punto al giorno, senza i giorni con pochi colpi', () => {
+    expect(progress([day(2, 20), day(1, 30), day(2, 20), day(3, 5, 0, 10)]).map((p) => [p.value, p.n])).toEqual([[30, 24], [20, 48]])
+  })
+  it('oltre 30 giorni passa alle settimane, dal lunedì', () => {
+    const ps = progress(Array.from({ length: 40 }, (_, i) => day(i + 1, 20)))
+    expect(ps).toHaveLength(7)
+    expect(ps.every((p) => p.weekly && new Date(p.at).getDay() === 1)).toBe(true)
+  })
+  it('dice se migliori solo con abbastanza punti e una differenza vera', () => {
+    const run = (xs: number[]) => change(progress(xs.map((x, i) => day(i + 1, x))))
+    expect(run([40, 30, 20])).toBeNull()
+    expect(run([40, 38, 33, 30, 25, 24])).toEqual({ from: 39, to: 25, dir: -1 })
+    expect(run([30, 31, 29, 30, 31, 29])?.dir).toBe(0)
+  })
 })
