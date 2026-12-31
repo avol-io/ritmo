@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Cues, Transport, audio, play, wake } from '../audio/engine'
 import { latencyOf, fromDb, openInput, type Listener } from '../audio/input'
+import { Feedback, type Voice } from '../logic/feedback'
 import { Judge, advance, allStreaks, emptyScore, type Result } from '../logic/judge'
 import { EXERCISES, exerciseById, isSilent, minGap, slots } from '../logic/patterns'
 import { best, type Session } from '../logic/stats'
@@ -58,8 +59,10 @@ export function Practice() {
         at: Date.now(), exercise: ex.id, input: s.input, bpm: s.bpm, tolerance: toleranceOf(s),
         heard: [], silent: [], ok: 0, total: 0, streaks: [],
       }
+      const feedback = s.feedback ? new Feedback(beat) : null
       let begins = Infinity
       const record = (r: Result) => {
+        feedback?.note(r.kind, audio().currentTime)
         session.total++
         if (r.kind === 'ok') session.ok++
         if (r.delta !== null) (r.silent ? session.silent : session.heard).push(r.delta)
@@ -91,7 +94,17 @@ export function Practice() {
         const pos = n % ex.cycle
         if (!n) begins = t + (list[0].at % 1) * dur
         const silent = isSilent(n, ex.cycle, ghost)
-        if (!silent && (s.clicks === 'tutti' || pos % 2)) play(out, t, pos ? 'beat' : 'accent', volume, dark)
+        if (!silent && (s.clicks === 'tutti' || pos % 2)) {
+          if (feedback) {
+            // Qui l'accento è solo più forte: più acuto si confonderebbe con "in anticipo".
+            const level = volume * (pos ? 0.8 : 1)
+            let cancel = () => {}
+            feedback.click(t, audio().currentTime, (v: Voice) => {
+              cancel()
+              cancel = play(out, t, v === 'early' || v === 'late' ? v : 'beat', v === 'weak' ? volume * 0.25 : level, dark)
+            })
+          } else play(out, t, pos ? 'beat' : 'accent', volume, dark)
+        }
         cues.push(t, { phase: 'on', pos, silent })
         for (const x of list) {
           if (Math.floor(x.pos) !== pos) continue
@@ -175,6 +188,9 @@ export function Practice() {
             options={[...(ex.id === 'fantasma' ? [] : [{ v: 0, name: 'Mai' }]), { v: 1, name: '1 sì, 1 no' }, { v: 2, name: '2 e 2' }, { v: 4, name: '4 e 4' }]} />
           <Choice label="Il click suona" value={s.clicks} disabled={on} onChange={(clicks) => patch({ clicks })}
             options={[{ v: 'tutti', name: 'Ogni battito' }, { v: 'backbeat', name: 'Solo 2 e 4' }]} />
+          <Choice label="Feedback con click" value={s.feedback ? 1 : 0} disabled={on} onChange={(v) => patch({ feedback: !!v })}
+            options={[{ v: 0, name: 'Spento' }, { v: 1, name: 'Acceso' }]}
+            note={s.feedback ? 'Il click dopo il tuo colpo ti dice com\'è andato. Normale: a tempo. Sale: eri in anticipo. Scende: eri in ritardo. Debole: colpo saltato o in più.' : 'Per esercitarti a occhi chiusi: il click cambia suono quando sbagli.'} />
           {ex.hits.some((h) => h % 1) && <Swing disabled={on} />}
           <InputSettings disabled={on} />
         </div>

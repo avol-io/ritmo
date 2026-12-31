@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { OnsetDetector } from '../src/audio/detector'
+import { Feedback, type Voice } from '../src/logic/feedback'
 import { Judge, advance, allStreaks, emptyScore } from '../src/logic/judge'
 import { bleedOf, hearingLag, measureDelay, pickGate, PROBE_HZ } from '../src/logic/calibration'
 import { exerciseById, isSilent, minGap, slots } from '../src/logic/patterns'
@@ -157,6 +158,46 @@ describe('giudizio', () => {
     const s = [true, true, false, false, true].reduce(advance, emptyScore)
     expect(s).toEqual({ current: 1, streaks: [2] })
     expect(allStreaks(s)).toEqual([2, 1])
+  })
+})
+
+describe('feedback con click', () => {
+  const setup = (times: number[]) => {
+    const f = new Feedback(0.5)
+    const heard: Voice[] = []
+    const add = (t: number, now = 0) => {
+      const i = heard.push('ok') - 1
+      f.click(t, now, (v) => { heard[i] = v })
+    }
+    times.forEach((t) => add(t))
+    return { f, heard, add }
+  }
+  it('cambia solo il click successivo, poi torna normale', () => {
+    const { f, heard } = setup([1, 1.5, 2, 2.5])
+    f.note('late', 1.1)
+    f.note('ok', 1.6)
+    f.note('early', 2.1)
+    expect(heard).toEqual(['ok', 'late', 'ok', 'early'])
+  })
+  it('un click ormai imminente non si tocca: tocca al seguente', () => {
+    const { f, heard } = setup([1, 1.5])
+    f.note('early', 0.99)
+    expect(heard).toEqual(['ok', 'early'])
+  })
+  it('un salto si sente anche se il colpo dopo è buono', () => {
+    const { f, heard } = setup([1, 1.5])
+    f.note('miss', 1.1)
+    f.note('ok', 1.1)
+    expect(heard).toEqual(['ok', 'weak'])
+  })
+  it('dopo il silenzio il primo click parla dell\'ultimo colpo', () => {
+    const { f, heard, add } = setup([])
+    f.note('late', 1)
+    add(3, 2.4)
+    f.note('ok', 2.6)
+    expect(heard).toEqual(['ok'])
+    f.note('early', 2.9)
+    expect(heard).toEqual(['early'])
   })
 })
 

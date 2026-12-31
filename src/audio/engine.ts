@@ -21,32 +21,39 @@ export const outputLag = () => {
   return hearingLag({ light, latency, reported: audio().outputLatency, base: audio().baseLatency })
 }
 
-export type Sound = 'accent' | 'beat' | 'sub' | 'eco' | 'prova'
+export type Sound = 'accent' | 'beat' | 'sub' | 'eco' | 'prova' | 'early' | 'late'
 
-// [frequenza, volume, attacco, coda]
-const BRIGHT: Record<Sound, [number, number, number, number]> = {
+// [frequenza, volume, attacco, coda, frequenza d'arrivo]
+type Tone = [number, number, number, number, number?]
+const BRIGHT: Record<Sound, Tone> = {
   accent: [1760, 0.7, 0.001, 0.045], beat: [1175, 0.5, 0.001, 0.04], sub: [880, 0.22, 0.001, 0.03],
   eco: [620, 0.9, 0.001, 0.11], prova: [PROBE_HZ, 1, 0.001, 0.045],
+  // Il click che corregge scivola in su o in giù: si riconosce anche dalle casse piccole.
+  early: [1400, 0.5, 0.001, 0.1, 2300], late: [1000, 0.6, 0.001, 0.1, 500],
 }
 // Suoni gravi e morbidi: senza cuffie il microfono li filtra via e sente solo le mani.
-const DARK: Record<Sound, [number, number, number, number]> = {
+const DARK: Record<Sound, Tone> = {
   accent: [560, 0.9, 0.006, 0.09], beat: [420, 0.8, 0.006, 0.08], sub: [360, 0.35, 0.006, 0.06],
   eco: [640, 1, 0.006, 0.14], prova: BRIGHT.prova,
+  early: [460, 0.8, 0.006, 0.12, 720], late: [400, 0.8, 0.006, 0.12, 240],
 }
 
+/** Programma un suono. La funzione restituita lo annulla, se non è ancora partito. */
 export function play(out: AudioNode, t: number, sound: Sound, volume: number, dark = false) {
   const c = audio()
-  const [f, v, attack, decay] = (dark ? DARK : BRIGHT)[sound]
+  const [f, v, attack, decay, to] = (dark ? DARK : BRIGHT)[sound]
   const o = c.createOscillator()
   const g = c.createGain()
   o.type = dark || sound === 'prova' ? 'sine' : 'triangle'
-  o.frequency.value = f
+  o.frequency.setValueAtTime(f, t)
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + attack + decay * 0.6)
   g.gain.setValueAtTime(0, t)
   g.gain.linearRampToValueAtTime(Math.max(0.0001, v * volume), t + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay)
   o.connect(g).connect(out)
   o.start(t)
   o.stop(t + attack + decay + 0.02)
+  return () => g.disconnect()
 }
 
 export type OnBeat = (beat: number, time: number, dur: number, out: AudioNode) => void
