@@ -2,14 +2,14 @@ import { useRef, useState } from 'react'
 import { Cues, Transport, audio, play, wake } from '../audio/engine'
 import { latencyOf, fromDb, openInput, type Listener } from '../audio/input'
 import { Feedback, type Voice } from '../logic/feedback'
-import { Judge, advance, allStreaks, emptyScore, type Result } from '../logic/judge'
+import { Judge, PROBES, advance, allStreaks, emptyScore, type Result } from '../logic/judge'
 import { EXERCISES, exerciseById, isSilent, minGap, slots } from '../logic/patterns'
 import { best, type Session } from '../logic/stats'
 import { patch, gateOf, outputOf, saveSession, sessions, settings, toleranceOf } from '../store'
 import { Choice, Swing, Tempo } from '../ui/controls'
 import { useFrame, useRunning } from '../ui/hooks'
 import { CalibrationNudge, InputSettings } from '../ui/InputSettings'
-import { Bulbs, Meter, Ruler, Streaks, meterPos, words, type Bulb } from '../ui/stage'
+import { Bulbs, Meter, Ruler, Streaks, meterPos, pointText, words, type Bulb } from '../ui/stage'
 
 const COUNT_IN = 4
 
@@ -31,7 +31,16 @@ export function Practice() {
   const [score, setScore] = useState(emptyScore)
   const [last, setLast] = useState<{ id: number; r: Result } | null>(null)
   const [recent, setRecent] = useState<{ id: number; r: Result }[]>([])
+  const [point, setPoint] = useState<number | null>(null)
   const live = useRef({ score: emptyScore, id: 0 })
+
+  const reset = () => {
+    live.current.score = emptyScore
+    setScore(emptyScore)
+    setLast(null)
+    setRecent([])
+    setPoint(null)
+  }
 
   const stop = () => {
     const r = run.current
@@ -53,29 +62,28 @@ export function Practice() {
       await wake(s.input === 'tocco' ? 'playback' : 'play-and-record')
       const list = slots(ex.hits, ex.cycle, s.swing)
       const beat = 60 / s.bpm
-      const judge = new Judge({ tolerance: toleranceOf(s), ignoreExtras: s.input === 'voce' })
+      const judge = new Judge({ tolerance: toleranceOf(s), ignoreExtras: s.input === 'voce', steady: s.steady })
       const cues = new Cues<Cue>()
       const session: Session = {
-        at: Date.now(), exercise: ex.id, input: s.input, bpm: s.bpm, tolerance: toleranceOf(s),
+        at: Date.now(), exercise: ex.id, input: s.input, bpm: s.bpm, tolerance: toleranceOf(s), steady: s.steady,
         heard: [], silent: [], ok: 0, total: 0, streaks: [],
       }
       const feedback = s.feedback ? new Feedback(beat) : null
       let begins = Infinity
       const record = (r: Result) => {
         feedback?.note(r.kind, audio().currentTime)
-        session.total++
-        if (r.kind === 'ok') session.ok++
+        const scored = r.probe === undefined
+        if (scored) session.total++
+        if (scored && r.kind === 'ok') session.ok++
         if (r.delta !== null) (r.silent ? session.silent : session.heard).push(r.delta)
-        live.current.score = advance(live.current.score, r.kind === 'ok')
+        if (scored) live.current.score = advance(live.current.score, r.kind === 'ok')
+        setPoint(judge.point)
         const item = { id: ++live.current.id, r }
         setScore(live.current.score)
         setLast(item)
         if (r.delta !== null) setRecent((x) => [...x, item].slice(-10))
       }
-      live.current.score = emptyScore
-      setScore(emptyScore)
-      setLast(null)
-      setRecent([])
+      reset()
 
       const input = await openInput(s, stage.current!, minGap(list, ex.cycle) * beat, (t) => {
         // Prima dell'attacco si può battere a vuoto senza conseguenze.
@@ -133,7 +141,7 @@ export function Practice() {
     if (meter.current) meter.current.style.width = `${meterPos(r.input.level())}%`
   })
 
-  const past = history.filter((x) => x.exercise === ex.id)
+  const past = history.filter((x) => x.exercise === ex.id && !!x.steady === s.steady)
   const mine = allStreaks(score)
   const streaks = on || mine.length ? mine : past.at(-1)?.streaks ?? []
   const record = Math.max(best(past.flatMap((x) => x.streaks)), best(mine))
@@ -149,10 +157,7 @@ export function Practice() {
   const choose = (id: string) => {
     stop()
     patch({ exercise: id })
-    live.current.score = emptyScore
-    setScore(emptyScore)
-    setLast(null)
-    setRecent([])
+    reset()
   }
 
   return (
@@ -172,7 +177,8 @@ export function Practice() {
           </div>
           <div className="count"><b>{score.current}</b><span>di fila</span></div>
         </div>
-        <Ruler hits={recent} tolerance={toleranceOf(s)} />
+        <Ruler hits={recent} tolerance={toleranceOf(s)} center={s.steady ? point : 0} />
+        {s.steady && point !== null && <p className="aside">{pointText(point)}</p>}
         {on && s.input !== 'tocco' && <Meter refEl={meter} mark={fromDb(gateOf(s))} />}
         <button className="go" onClick={on ? stop : start}>{on ? 'Ferma' : 'Inizia'}</button>
         {error && <p className="error" role="alert">{error}</p>}
@@ -191,6 +197,9 @@ export function Practice() {
           <Choice label="Feedback con click" value={s.feedback ? 1 : 0} disabled={on} onChange={(v) => patch({ feedback: !!v })}
             options={[{ v: 0, name: 'Spento' }, { v: 1, name: 'Acceso' }]}
             note={s.feedback ? 'Il click dopo il tuo colpo ti dice com\'è andato. Normale: a tempo. Sale: eri in anticipo. Scende: eri in ritardo. Debole: colpo saltato o in più.' : 'Per esercitarti a occhi chiusi: il click cambia suono quando sbagli.'} />
+          <Choice label="Conta la costanza" value={s.steady ? 1 : 0} disabled={on} onChange={(v) => { patch({ steady: !!v }); reset() }}
+            options={[{ v: 0, name: 'Spento' }, { v: 1, name: 'Acceso' }]}
+            note={s.steady ? `I primi ${PROBES} colpi trovano il tuo punto e non fanno punteggio. Poi conta quanto resti vicino a quel punto, anche se è prima o dopo il click.` : 'Per chi batte sempre un po\' prima o un po\' dopo: conta se sei regolare, non se sei sul click.'} />
           {ex.hits.some((h) => h % 1) && <Swing disabled={on} />}
           <InputSettings disabled={on} />
         </div>

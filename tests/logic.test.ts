@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OnsetDetector } from '../src/audio/detector'
 import { Feedback, type Voice } from '../src/logic/feedback'
-import { Judge, advance, allStreaks, emptyScore } from '../src/logic/judge'
+import { Judge, MAX_POINT, PROBES, advance, allStreaks, emptyScore } from '../src/logic/judge'
 import { bleedOf, hearingLag, measureDelay, pickGate, PROBE_HZ } from '../src/logic/calibration'
 import { exerciseById, isSilent, minGap, slots } from '../src/logic/patterns'
 import { histogram, median } from '../src/logic/stats'
@@ -153,6 +153,34 @@ describe('giudizio', () => {
     slots(exerciseById('backbeat').hits, 4, 2 / 3).forEach((s) => j.expect({ time: s.at * beat, before: s.before * beat, after: s.after * beat }))
     expect(j.hit(0)?.kind).toBe('extra')
     expect(j.hit(0.52)?.kind).toBe('ok')
+  })
+  describe('costanza', () => {
+    const steady = (offset: number) => {
+      const j = new Judge({ tolerance: 50, steady: true })
+      for (let i = 1; i <= 20; i++) j.expect({ time: i, before: 0.25, after: 0.25 })
+      const probes = Array.from({ length: PROBES }, (_, i) => j.hit(i + 1 + offset)!)
+      return { j, probes }
+    }
+    it('i primi colpi trovano il punto, poi si giudica da lì', () => {
+      const { j, probes } = steady(-0.08)
+      expect(probes.map((r) => r.probe)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+      expect(j.point).toBe(-80)
+      expect(j.hit(8.91)).toMatchObject({ kind: 'ok', delta: -90, off: -10 })
+      expect(j.hit(10)).toMatchObject({ kind: 'late', delta: 0, off: 80 })
+      expect(j.hit(10.92)?.probe).toBeUndefined()
+    })
+    it('il punto non insegue chi scivola', () => {
+      const { j } = steady(0)
+      expect([9, 10, 11, 12].map((t, i) => j.hit(t + i * 0.02)!.kind)).toEqual(['ok', 'ok', 'ok', 'late'])
+      expect(j.point).toBe(0)
+    })
+    it('il punto ha un limite, e le finestre si spostano con lui', () => {
+      const { j } = steady(0.2)
+      expect(j.point).toBe(MAX_POINT)
+      expect(j.sweep(9.3)).toHaveLength(0)
+      expect(j.hit(9.3)).toMatchObject({ kind: 'late', delta: 300 })
+      expect(j.sweep(10.4)).toMatchObject([{ kind: 'miss' }])
+    })
   })
   it('un errore chiude la serie e si ricomincia', () => {
     const s = [true, true, false, false, true].reduce(advance, emptyScore)

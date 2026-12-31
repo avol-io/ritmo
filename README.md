@@ -16,7 +16,7 @@ Il microfono richiede `https` oppure `localhost`. Da telefono serve quindi una p
 - `src/audio/engine.ts`: programma i click sull'orologio audio, non sui timer della pagina.
 - `src/audio/input.ts`: microfono, filtro per l'uso senza cuffie, tocco e barra spaziatrice.
 - `src/audio/detector.ts`: riconosce l'attacco di mani e voce, con l'istante preso dai campioni.
-- `src/logic/judge.ts`: abbina i colpi ai battiti e conta le serie.
+- `src/logic/judge.ts`: abbina i colpi ai battiti e conta le serie. Con "Conta la costanza" giudica rispetto allo scarto abituale di chi batte.
 - `src/logic/feedback.ts`: fa cambiare suono al click successivo quando un colpo è fuori tempo.
 - `src/logic/patterns.ts`, `echo.ts`: esercizi e ritmi. Per aggiungerne uno basta una riga.
 - `src/screens/`: le schermate. La calibrazione si apre da Impostazioni.

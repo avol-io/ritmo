@@ -49,7 +49,9 @@ export function Trends() {
     : mid < 0 ? `Di solito anticipi di ${-mid} ms` : `Di solito ritardi di ${mid} ms`
   const bins = histogram(xs)
   const top = Math.max(1, ...bins.map((b) => b.n))
-  const total = ss.reduce((a, s) => a + s.total, 0)
+  // Con la costanza il metro è un altro: percentuale e serie non si mescolano.
+  const strict = ss.filter((s) => !s.steady)
+  const total = strict.reduce((a, s) => a + s.total, 0)
   const heard = ss.flatMap((s) => (s.silent.length ? s.heard : []))
   const silent = ss.flatMap((s) => s.silent)
   const binName = (i: number) => (i === 0 ? 'Oltre 130 ms prima' : i === bins.length - 1 ? 'Oltre 130 ms dopo' : `Da ${bins[i].from} a ${bins[i].to} ms`)
@@ -93,9 +95,9 @@ export function Trends() {
       {xs.length > 0 && (
         <section className="panel">
           <dl className="figures">
-            <div><dt>Colpi a tempo</dt><dd>{total ? Math.round((ss.reduce((a, s) => a + s.ok, 0) / total) * 100) : 0}%</dd></div>
+            <div><dt>Colpi a tempo</dt><dd>{total ? `${Math.round((strict.reduce((a, s) => a + s.ok, 0) / total) * 100)}%` : '–'}</dd></div>
             <div><dt>Oscillazione tipica</dt><dd>±{Math.round(spread(xs))} ms</dd></div>
-            <div><dt>Serie più lunga</dt><dd>{best(ss.filter((s) => s.exercise !== 'eco').flatMap((s) => s.streaks))}</dd></div>
+            <div><dt>Serie più lunga</dt><dd>{best(strict.filter((s) => s.exercise !== 'eco').flatMap((s) => s.streaks))}</dd></div>
             <div><dt>Prove</dt><dd>{ss.length}</dd></div>
           </dl>
           <div className="grid">

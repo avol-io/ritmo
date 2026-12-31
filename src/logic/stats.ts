@@ -6,6 +6,8 @@ export interface Session {
   input: Input
   bpm: number
   tolerance: number
+  /** giudicata rispetto al punto di chi batte: `ok` e `streaks` non si confrontano con le altre */
+  steady?: boolean
   /** scarti in ms dei colpi abbinati a un battito, col click udibile */
   heard: number[]
   /** gli stessi, nelle battute mute */

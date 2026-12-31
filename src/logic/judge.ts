@@ -1,3 +1,5 @@
+import { median } from './stats'
+
 export type Kind = 'ok' | 'early' | 'late' | 'miss' | 'extra'
 
 export interface Target {
@@ -14,27 +16,56 @@ export interface Result {
   delta: number | null
   silent: boolean
   tag?: number
+  /** solo con la costanza: ms rispetto al punto di chi batte, non al click */
+  off?: number
+  /** presente finché si cerca il punto: quanti colpi sono già serviti. Il risultato non fa punteggio. */
+  probe?: number
 }
 
 const CAP = 0.35
 
+/** Colpi che servono a trovare il punto di chi batte. */
+export const PROBES = 8
+/** Oltre questi ms dal click non è più "costante ma spostato". */
+export const MAX_POINT = 120
+
 /** Abbina i colpi ai battiti attesi. Tutti i tempi sono in secondi, già corretti dalla latenza. */
 export class Judge {
   private pending: Target[] = []
+  private probes: number[] = []
+  /**
+   * Scarto abituale in ms, trovato coi primi colpi se `steady`. Poi resta fermo:
+   * se inseguisse i colpi, chi scivola piano fuori tempo risulterebbe sempre giusto.
+   */
+  point: number | null = null
 
-  constructor(private opts: { tolerance: number; ignoreExtras?: boolean }) {}
+  constructor(private opts: { tolerance: number; ignoreExtras?: boolean; steady?: boolean }) {}
+
+  private get probe() {
+    return this.opts.steady && this.point === null ? { probe: this.probes.length } : {}
+  }
 
   expect(t: Target) {
     this.pending.push({ ...t, before: Math.min(t.before, CAP), after: Math.min(t.after, CAP) })
   }
 
   hit(time: number): Result | null {
-    const i = this.pending.findIndex((t) => time >= t.time - t.before && time < t.time + t.after)
-    if (i < 0) return this.opts.ignoreExtras ? null : { kind: 'extra', delta: null, silent: false }
+    const at = time - (this.point ?? 0) / 1000
+    const i = this.pending.findIndex((t) => at >= t.time - t.before && at < t.time + t.after)
+    if (i < 0) return this.opts.ignoreExtras ? null : { kind: 'extra', delta: null, silent: false, ...this.probe }
     const [t] = this.pending.splice(i, 1)
     const delta = Math.round((time - t.time) * 1000)
-    const kind: Kind = Math.abs(delta) <= this.opts.tolerance ? 'ok' : delta < 0 ? 'early' : 'late'
-    return { kind, delta, silent: !!t.silent, tag: t.tag }
+    const base = { delta, silent: !!t.silent, tag: t.tag }
+    if (this.opts.steady && this.point === null) {
+      this.probes.push(delta)
+      if (this.probes.length === PROBES) {
+        this.point = Math.max(-MAX_POINT, Math.min(MAX_POINT, Math.round(median(this.probes))))
+      }
+      return { ...base, kind: 'ok', probe: this.probes.length }
+    }
+    const off = delta - (this.point ?? 0)
+    const kind: Kind = Math.abs(off) <= this.opts.tolerance ? 'ok' : off < 0 ? 'early' : 'late'
+    return { ...base, kind, ...(this.opts.steady && { off }) }
   }
 
   /**
@@ -49,9 +80,10 @@ export class Judge {
 
   /** Segna come saltati i battiti la cui finestra è chiusa a `now`. */
   sweep(now: number): Result[] {
-    const gone = this.pending.filter((t) => t.time + t.after < now)
-    if (gone.length) this.pending = this.pending.filter((t) => t.time + t.after >= now)
-    return gone.map((t) => ({ kind: 'miss', delta: null, silent: !!t.silent, tag: t.tag }))
+    const at = now - (this.point ?? 0) / 1000
+    const gone = this.pending.filter((t) => t.time + t.after < at)
+    if (gone.length) this.pending = this.pending.filter((t) => t.time + t.after >= at)
+    return gone.map((t) => ({ kind: 'miss', delta: null, silent: !!t.silent, tag: t.tag, ...this.probe }))
   }
 }
 

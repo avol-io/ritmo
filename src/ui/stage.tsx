@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { Result } from '../logic/judge'
+import { MAX_POINT, PROBES, type Result } from '../logic/judge'
+import { signed } from '../logic/stats'
 
 export interface Bulb { label: string; small?: boolean; target?: boolean; on?: boolean }
 
@@ -18,20 +19,29 @@ export function words(r: Result | null, tap = false): [string, string] {
   if (!r) return ['', '']
   if (r.kind === 'miss') return ['Saltato', tap ? 'nessun tocco su quel battito' : 'non ho sentito il colpo']
   if (r.kind === 'extra') return ['Di troppo', 'colpo dove non serviva']
-  const ms = Math.abs(r.delta!)
-  if (r.kind === 'ok') return ['A tempo', ms < 5 ? 'preciso' : `${ms} ms ${r.delta! < 0 ? 'prima' : 'dopo'}`]
-  return [r.kind === 'early' ? 'Anticipi' : 'Ritardi', `di ${ms} ms`]
+  if (r.probe !== undefined) return ['Ti ascolto', `cerco il tuo punto: ${r.probe} di ${PROBES}`]
+  const d = r.off ?? r.delta!
+  const ms = Math.abs(d)
+  const own = r.off !== undefined
+  if (r.kind === 'ok') return ['A tempo', ms < 5 ? 'preciso' : `${ms} ms ${d < 0 ? 'prima' : 'dopo'}${own ? ` ${d < 0 ? 'del' : 'il'} tuo solito` : ''}`]
+  return [r.kind === 'early' ? 'Anticipi' : 'Ritardi', `di ${ms} ms${own ? ' rispetto al tuo solito' : ''}`]
 }
+
+/** Dove batte di solito, quando si giudica la costanza. */
+export const pointText = (p: number) =>
+  Math.abs(p) >= MAX_POINT ? `Batti ${MAX_POINT} ms o più ${p < 0 ? 'prima' : 'dopo'} del click: è tanto, prova a ricalibrare.`
+  : p === 0 ? 'Il tuo punto: proprio sul click.'
+  : `Il tuo punto: ${signed(p)} ${p < 0 ? 'del' : 'il'} click.`
 
 const RANGE = 160
 
-/** Il righello: a sinistra l'anticipo, a destra il ritardo, al centro la zona buona. */
-export function Ruler({ hits, tolerance }: { hits: { id: number; r: Result }[]; tolerance: number }) {
+/** Il righello: a sinistra l'anticipo, a destra il ritardo, al centro il click. `center` sposta la zona buona; null = non c'è ancora. */
+export function Ruler({ hits, tolerance, center = 0 }: { hits: { id: number; r: Result }[]; tolerance: number; center?: number | null }) {
   const x = (ms: number) => 50 + (Math.max(-RANGE, Math.min(RANGE, ms)) / RANGE) * 48
   return (
     <div className="ruler" aria-hidden="true">
       <div className="track">
-        <i className="zone" style={{ left: `${x(-tolerance)}%`, right: `${100 - x(tolerance)}%` }} />
+        {center !== null && <i className="zone" style={{ left: `${x(center - tolerance)}%`, right: `${100 - x(center + tolerance)}%` }} />}
         <i className="zero" />
         {hits.map(({ id, r }, i) => (
           <i key={id} className={`dot ${r.kind}${i === hits.length - 1 ? ' last' : ''}`} style={{ left: `${x(r.delta!)}%`, opacity: 0.25 + (0.75 * (i + 1)) / hits.length }} />

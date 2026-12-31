@@ -28,6 +28,8 @@ export interface Settings {
   clicks: 'tutti' | 'backbeat'
   /** il click dopo ogni colpo dice se era in anticipo o in ritardo */
   feedback: boolean
+  /** giudica la costanza: conta lo scarto dal proprio punto, non dal click */
+  steady: boolean
   input: Input
   tolerance: number
   headphones: boolean
@@ -40,7 +42,7 @@ export interface Settings {
 
 const DEFAULTS: Settings = {
   bpm: 120, swing: 0.667, volume: 0.8, accents: [2, 1, 1, 1], sub: 'no',
-  exercise: 'battere', ghost: { fantasma: 2 }, clicks: 'tutti', feedback: false,
+  exercise: 'battere', ghost: { fantasma: 2 }, clicks: 'tutti', feedback: false, steady: false,
   input: 'mani', tolerance: 50, headphones: false, device: '',
   cal: { cuffie: { latency: null, mani: null, voce: null }, altoparlante: { latency: null, mani: null, voce: null } },
   echoLevel: 0, echoShow: false,
