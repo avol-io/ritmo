@@ -23,37 +23,42 @@ export const outputLag = () => {
 
 export type Sound = 'accent' | 'beat' | 'sub' | 'eco' | 'prova' | 'early' | 'late'
 
-// [frequenza, volume, attacco, coda, frequenza d'arrivo]
-type Tone = [number, number, number, number, number?]
-const BRIGHT: Record<Sound, Tone> = {
-  accent: [1760, 0.7, 0.001, 0.045], beat: [1175, 0.5, 0.001, 0.04], sub: [880, 0.22, 0.001, 0.03],
-  eco: [620, 0.9, 0.001, 0.11], prova: [PROBE_HZ, 1, 0.001, 0.045],
-  // Il click che corregge scivola in su o in giù: si riconosce anche dalle casse piccole.
-  early: [1400, 0.5, 0.001, 0.1, 2300], late: [1000, 0.6, 0.001, 0.1, 500],
+// [frequenza, volume, attacco, coda, inizio]
+type Note = [number, number, number, number, number?]
+// Le correzioni si distinguono per ritmo e timbro, non solo per altezza.
+// Anticipo: due note acute e rapide. Ritardo: una nota bassa e lunga, resa ruvida da due frequenze vicine.
+const BRIGHT: Record<Sound, Note[]> = {
+  accent: [[1760, 0.7, 0.001, 0.045]], beat: [[1175, 0.5, 0.001, 0.04]], sub: [[880, 0.22, 0.001, 0.03]],
+  eco: [[620, 0.9, 0.001, 0.11]], prova: [[PROBE_HZ, 1, 0.001, 0.045]],
+  early: [[1900, 0.5, 0.001, 0.05], [2500, 0.5, 0.001, 0.06, 0.08]],
+  late: [[300, 0.45, 0.001, 0.28], [335, 0.45, 0.001, 0.28]],
 }
 // Suoni gravi e morbidi: senza cuffie il microfono li filtra via e sente solo le mani.
-const DARK: Record<Sound, Tone> = {
-  accent: [560, 0.9, 0.006, 0.09], beat: [420, 0.8, 0.006, 0.08], sub: [360, 0.35, 0.006, 0.06],
-  eco: [640, 1, 0.006, 0.14], prova: BRIGHT.prova,
-  early: [460, 0.8, 0.006, 0.12, 720], late: [400, 0.8, 0.006, 0.12, 240],
+const DARK: Record<Sound, Note[]> = {
+  accent: [[560, 0.9, 0.006, 0.09]], beat: [[420, 0.8, 0.006, 0.08]], sub: [[360, 0.35, 0.006, 0.06]],
+  eco: [[640, 1, 0.006, 0.14]], prova: BRIGHT.prova,
+  early: [[560, 0.8, 0.006, 0.06], [700, 0.75, 0.006, 0.07, 0.085]],
+  late: [[300, 0.45, 0.006, 0.28], [335, 0.45, 0.006, 0.28]],
 }
 
 /** Programma un suono. La funzione restituita lo annulla, se non è ancora partito. */
 export function play(out: AudioNode, t: number, sound: Sound, volume: number, dark = false) {
   const c = audio()
-  const [f, v, attack, decay, to] = (dark ? DARK : BRIGHT)[sound]
-  const o = c.createOscillator()
-  const g = c.createGain()
-  o.type = dark || sound === 'prova' ? 'sine' : 'triangle'
-  o.frequency.setValueAtTime(f, t)
-  if (to) o.frequency.exponentialRampToValueAtTime(to, t + attack + decay * 0.6)
-  g.gain.setValueAtTime(0, t)
-  g.gain.linearRampToValueAtTime(Math.max(0.0001, v * volume), t + attack)
-  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay)
-  o.connect(g).connect(out)
-  o.start(t)
-  o.stop(t + attack + decay + 0.02)
-  return () => g.disconnect()
+  const gains = (dark ? DARK : BRIGHT)[sound].map(([f, v, attack, decay, at = 0]) => {
+    const o = c.createOscillator()
+    const g = c.createGain()
+    const from = t + at
+    o.type = dark || sound === 'prova' ? 'sine' : 'triangle'
+    o.frequency.setValueAtTime(f, from)
+    g.gain.setValueAtTime(0, from)
+    g.gain.linearRampToValueAtTime(Math.max(0.0001, v * volume), from + attack)
+    g.gain.exponentialRampToValueAtTime(0.0001, from + attack + decay)
+    o.connect(g).connect(out)
+    o.start(from)
+    o.stop(from + attack + decay + 0.02)
+    return g
+  })
+  return () => gains.forEach((g) => g.disconnect())
 }
 
 export type OnBeat = (beat: number, time: number, dur: number, out: AudioNode) => void

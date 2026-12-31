@@ -196,7 +196,7 @@ export function Practice() {
             options={[{ v: 'tutti', name: 'Ogni battito' }, { v: 'backbeat', name: 'Solo 2 e 4' }]} />
           <Choice label="Feedback con click" value={s.feedback ? 1 : 0} disabled={on} onChange={(v) => patch({ feedback: !!v })}
             options={[{ v: 0, name: 'Spento' }, { v: 1, name: 'Acceso' }]}
-            note={s.feedback ? 'Il click dopo il tuo colpo ti dice com\'è andato. Normale: a tempo. Sale: eri in anticipo. Scende: eri in ritardo. Debole: colpo saltato o in più.' : 'Per esercitarti a occhi chiusi: il click cambia suono quando sbagli.'} />
+            note={s.feedback ? 'Il click dopo il tuo colpo ti dice com\'è andato. Normale: a tempo. Due note acute: eri in anticipo. Una nota bassa e lunga: eri in ritardo. Debole: colpo saltato o in più.' : 'Per esercitarti a occhi chiusi: il click cambia suono quando sbagli.'} />
           <Choice label="Conta la costanza" value={s.steady ? 1 : 0} disabled={on} onChange={(v) => { patch({ steady: !!v }); reset() }}
             options={[{ v: 0, name: 'Spento' }, { v: 1, name: 'Acceso' }]}
             note={s.steady ? `I primi ${PROBES} colpi trovano il tuo punto e non fanno punteggio. Poi conta quanto resti vicino a quel punto, anche se è prima o dopo il click.` : 'Per chi batte sempre un po\' prima o un po\' dopo: conta se sei regolare, non se sei sul click.'} />
